@@ -1,0 +1,10 @@
+.venv/
+.build/
+dist/
+models/
+__pycache__/
+*.pyc
+*.log
+*.medscribe.json
+local-models.json
+.download-cache/

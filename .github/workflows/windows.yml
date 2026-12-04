@@ -1,0 +1,22 @@
+name: Windows build and checks
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Build native app and run checks
+        shell: pwsh
+        run: ./scripts/Build.ps1 -Test
+      - name: Prepare app-only artifact
+        shell: pwsh
+        run: |
+          # Runtime, weights and machine-specific paths stay outside the app artifact.
+          Remove-Item -LiteralPath './dist/MedScribe-Windows-x64/local-models.json'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MedScribe-Windows-x64-app-only
+          path: dist/MedScribe-Windows-x64/

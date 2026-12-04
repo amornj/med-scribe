@@ -1,0 +1,6 @@
+# CUDA torch is installed separately from the PyTorch cu130 index.
+transformers==5.19.0
+accelerate==1.13.0
+numpy>=2.3,<3
+soundfile>=0.13,<0.14
+huggingface-hub>=1.0,<2
