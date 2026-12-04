@@ -18,6 +18,7 @@ namespace MedScribe {
                     if (output.Length < 30) throw new Exception("Empty " + format);
                     string result = output.ToString();
                     if (!result.Contains("120/80") || !result.Contains("37")) throw new Exception("Missing dictated values in " + format);
+                    if (!result.Contains("ไม่มีไข้")) throw new Exception("Missing explicitly negated fever in " + format);
                     if (result.Contains("amoxicillin") || result.Contains("paracetamol")) throw new Exception("Invented treatment in " + format);
                     Console.WriteLine("PASS " + format + " (" + result.Length + " characters)");
                     Console.WriteLine(result);
