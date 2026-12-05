@@ -1,6 +1,6 @@
 # Med Scribe for Windows
 
-A native Windows app for Thai healthcare professionals who speak Thai mixed with English medical terms. Hold **Right Alt**, speak, and release to transcribe. Or click **Record** to capture a longer doctor–patient conversation. Review the transcript and create a **visit note**, **consultation note**, **admission note**, or **SOAP** note.
+A native Windows app for Thai healthcare professionals who speak Thai mixed with English medical terms. Hold **Right Alt**, speak, and release to transcribe. Or click **Record** to capture a longer doctor–patient conversation. Review the transcript and create a **visit note**, **consultation note**, **admission note**, **SOAP** note, **referral letter**, or **pharmacist letter**.
 
 **V1 keeps both model weights and the GPU runtime separate from the Windows app.** They run locally on the PC's NVIDIA GPU and are never bundled in the app download or committed to Git. Repository: [amornj/med-scribe](https://github.com/amornj/med-scribe).
 
@@ -15,9 +15,12 @@ Windows 10/11 x64 with .NET Framework 4.8. No .NET SDK or Node.js required.
 .\dist\MedScribe-Windows-x64\MedScribe.exe
 ```
 
-You can also double-click **Build Med Scribe.cmd** and **Start Med Scribe.cmd**. The executable is built in `dist/MedScribe-Windows-x64/`. Keep its whole folder together.
+You can also double-click **Build Med Scribe.cmd** and **Start Med Scribe.cmd**. The launcher chooses the highest-version built executable under `dist/`. The default build is in `dist/MedScribe-Windows-x64/`. Keep each app folder together.
+
+To build an update alongside a running version, use `scripts/Build.ps1 -Test -OutputDirectory dist/MedScribe-v0.2.0-Windows-x64`. Save the open encounter and quit the old app before launching the updated executable; Med Scribe allows one running instance.
 
 `scripts/Package-App.ps1` creates a small **app-only ZIP** using an explicit file allowlist. It excludes weights, Python runtime, local machine paths, and encounter data. Configure the separate local GPU runtime in **Models & settings** after extracting it.
+Pass `-AppDirectory dist/MedScribe-v0.2.0-Windows-x64` to package a build from that alternate location.
 
 ## Prepare the two local models
 
@@ -47,6 +50,15 @@ After setup, inference is local. There is no cloud speech or note API. The speec
 
 If transcription fails or is canceled, completed chunks stay in the transcript and unprocessed audio stays in memory for **Retry audio**. **Discard audio** clears the remainder. Windows lock/suspend stops recording and retains the audio for retry. No automatic text insertion into another app is performed; use Copy and paste.
 
+## Letters for continuing care
+
+Choose either letter in **Note format**, dictate or type its source details, then select **Create note**. Both formats support Thai with medical English and English, editing, copy/text export, and saving/reopening an encounter.
+
+- **Referral letter**: addressed to the receiving clinician/facility, with the patient identification, explicit reason for referral, clinical course, relevant findings/investigations, current prescribed medicines and allergies, pending results, requested continuing care, follow-up arrangements, and referring clinician/contact details.
+- **Pharmacist letter**: addressed to the pharmacist/pharmacy, documenting an explicit clinician request to supply previously prescribed medicines until the next follow-up. Dictate the existing prescription reference, medicine name/strength/dose/route/frequency, any explicitly prescribed quantity and duration/stop date, allergies, next follow-up date, and prescriber/contact details. Medication directions are requested as a verbatim quote, including when the surrounding letter is in English, to avoid rewriting or confusing a dose with the supply quantity. The model is instructed to distinguish medication history from an actual supply request and avoid calculating quantities or extending treatment.
+
+Missing details are marked undocumented and listed for clarification. Both letters leave a signature section for the clinician to complete. They remain drafts for review; the app does not sign or send them, and the pharmacist letter is not presented as a replacement prescription.
+
 ## Medical vocabulary
 
 Built-in spelling lists cover general medicine and eight specialties. **Medical dictionary** adds personal preferred spellings, including abbreviations and names. Each term can apply to all specialties or one specialty, and can be enabled/disabled. Import/export uses UTF-8 text, one preferred spelling per line (specialty and enabled state are stored in the app, not in the text export).
@@ -65,6 +77,6 @@ Enabled personal entries have first priority, followed by specialty and common v
 
 ## Verification
 
-`scripts/Build.ps1 -Test` compiles the Windows app and runs native/Python tests for global hold-key state, vocabulary limits and priority, note-source isolation, source limits, WAV validation, chunk continuity, encounter round trips, strict ASR bias formatting, and worker error recovery. Real GPU smoke tests can be run after setup with `scripts/Test-Models.ps1 -WavFile PATH_TO_SYNTHETIC_WAV` while the app's private note service is running. The fixture must be synthetic 16 kHz mono PCM16 audio under 25 seconds. The tests exercise real ASR, repeated requests, silence, error recovery, four note formats, and cancellation. Microphone and physical Right Alt use should also be checked on the target PC.
+`scripts/Build.ps1 -Test` compiles the Windows app and runs native/Python tests for global hold-key state, vocabulary limits and priority, note-source isolation, source limits, WAV validation, chunk continuity, encounter round trips, strict ASR bias formatting, and worker error recovery. Real GPU smoke tests can be run after setup with `scripts/Test-Models.ps1 -WavFile PATH_TO_SYNTHETIC_WAV` while the app's private note service is running. The fixture must be synthetic 16 kHz mono PCM16 audio under 25 seconds. The tests exercise real ASR, repeated requests, silence, error recovery, six document formats, missing pharmacist-letter details, and cancellation. Microphone and physical Right Alt use should also be checked on the target PC.
 
 See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for model and runtime terms.

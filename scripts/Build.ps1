@@ -1,9 +1,11 @@
 [CmdletBinding()]
-param([switch]$Test)
+param([switch]$Test, [string]$OutputDirectory = '')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $project = Split-Path -Parent $PSScriptRoot
-$output = Join-Path $project 'dist\MedScribe-Windows-x64'
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $project 'dist\MedScribe-Windows-x64' }
+elseif (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $project $OutputDirectory }
+$output = [IO.Path]::GetFullPath($OutputDirectory)
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler = Join-Path $framework 'csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw 'Med Scribe needs Windows x64 and .NET Framework 4.8.' }

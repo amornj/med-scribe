@@ -6,8 +6,8 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("Med Scribe")]
 [assembly: AssemblyDescription("Thai-English clinical dictation and encounter notes")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 namespace MedScribe {
     internal static class Program {
         [STAThread] private static void Main(string[] args) {

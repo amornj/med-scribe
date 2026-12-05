@@ -48,7 +48,7 @@ namespace MedScribe {
             var brand = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
             var title = Theme.Label("med scribe", 26, Theme.Ink); title.Font = new Font("Segoe UI Semibold", 26);
             brand.Controls.Add(title); brand.Controls.Add(Theme.Label("Your words. Clearer care.   /   บันทึกการดูแล จากเสียงของคุณ", 10, Theme.Muted)); heading.Controls.Add(brand, 0, 0);
-            var badge = Theme.Label("TH + EN    •    LOCAL WORKSPACE\nWindows 10 / 11   ·   v0.1.0", 9, Theme.Teal); badge.TextAlign = ContentAlignment.MiddleRight; badge.Dock = DockStyle.Fill; heading.Controls.Add(badge, 1, 0); root.Controls.Add(heading, 0, 0);
+            var badge = Theme.Label("TH + EN    •    LOCAL WORKSPACE\nWindows 10 / 11   ·   v0.2.0", 9, Theme.Teal); badge.TextAlign = ContentAlignment.MiddleRight; badge.Dock = DockStyle.Fill; heading.Controls.Add(badge, 1, 0); root.Controls.Add(heading, 0, 0);
             var commands = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
             fresh = Theme.Button("+ New encounter", false); fresh.Click += delegate { NewEncounter(); };
             open = Theme.Button("Open", false); open.MinimumSize = new Size(70, 38); open.Click += delegate { OpenEncounter(); };
@@ -76,7 +76,7 @@ namespace MedScribe {
             sourceEmpty = Empty("Start with a conversation.\nOr just the important details.\n\nHold Right Alt to speak Thai + English,\nclick Record, import a WAV, or type here.\n\nReview names, numbers, and medications\nbefore creating a note.", transcript);
             draftEmpty = Empty("A clear note starts here.\n\nChoose a format, review the transcript,\nthen select Create note.\n\nThe draft uses only what was stated.\nReview it before use.", draft);
             var sourceCard = EditorCard("01   Source transcript", "ต้นฉบับ · editable", transcript, sourceEmpty); sourceCard.Margin = new Padding(0, 0, 10, 0);
-            var noteCard = EditorCard("02   Clinical note", "บันทึก · editable draft", draft, draftEmpty); noteCard.Margin = new Padding(10, 0, 0, 0);
+            var noteCard = EditorCard("02   Note / letter", "บันทึก / จดหมาย · editable draft", draft, draftEmpty); noteCard.Margin = new Padding(10, 0, 0, 0);
             var sourceTools = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
             importAudio = Theme.Button("Import WAV", false); importAudio.Click += async delegate { await ImportAudio(); };
             var copySource = Theme.Button("Copy transcript", false); copySource.Click += delegate { Copy(transcript.Text); };
