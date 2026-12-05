@@ -1,4 +1,4 @@
-"""Typhoon CTX worker. One JSON line per request/response, PCM only in memory.
+"""Offline Typhoon Thai / Whisper English worker. PCM only in memory.
 
 stdout is reserved for protocol messages. Imports and generation run with stdout
 redirected to stderr so third party diagnostics cannot corrupt the pipe.
@@ -11,7 +11,23 @@ from pathlib import Path
 import sys
 
 MODEL_ID = "typhoon-ai/typhoon-asr-qwen-0.6b-ctx"
+ENGLISH_MODEL_ID = "openai/whisper-base.en"
 MAX_SAMPLES = 25 * 16000
+
+
+def language_mode(value):
+    if value not in ('th', 'en'):
+        raise ValueError('Choose Thai (th) or English (en) explicitly.')
+    return value
+
+
+def decode_pcm(pcm):
+    if not isinstance(pcm, str) or len(pcm) > MAX_SAMPLES * 8 // 3 + 8:
+        raise ValueError('Audio chunk exceeds 25 seconds.')
+    raw = base64.b64decode(pcm, validate=True)
+    if len(raw) % 2 or not 1600 <= len(raw) <= MAX_SAMPLES * 2:
+        raise ValueError('Expected 16 kHz mono PCM16, 0.05–25 seconds.')
+    return raw
 
 
 def bias_prompt(terms):
@@ -45,11 +61,7 @@ class Recognizer:
 
     def transcribe(self, pcm, terms):
         prompt = bias_prompt(terms)
-        if not isinstance(pcm, str) or len(pcm) > MAX_SAMPLES * 8 // 3 + 8:
-            raise ValueError("Audio chunk exceeds 25 seconds.")
-        raw = base64.b64decode(pcm, validate=True)
-        if len(raw) % 2 or not 1600 <= len(raw) <= MAX_SAMPLES * 2:
-            raise ValueError("Expected 16 kHz mono PCM16, 0.05–25 seconds.")
+        raw = decode_pcm(pcm)
         audio = self.np.frombuffer(raw, dtype="<i2").astype(self.np.float32) / 32768.0
         # Avoid hallucinated transcripts on digital silence / effectively silent clips.
         if float(self.np.sqrt(self.np.mean(audio ** 2))) < 0.0003:
@@ -93,6 +105,38 @@ class Recognizer:
         return result
 
 
+class EnglishRecognizer:
+    def __init__(self, model_path):
+        import numpy as np
+        import torch
+        from transformers import WhisperForConditionalGeneration, WhisperProcessor
+        if not torch.cuda.is_available():
+            raise RuntimeError('CUDA is unavailable. Use Setup models to install the CUDA runtime.')
+        self.np, self.torch = np, torch
+        self.processor = WhisperProcessor.from_pretrained(model_path, local_files_only=True)
+        self.model = WhisperForConditionalGeneration.from_pretrained(
+            model_path, dtype=torch.float16, device_map='cuda', local_files_only=True
+        ).eval()
+        self.gpu = torch.cuda.get_device_name(0)
+
+    def transcribe(self, pcm, terms):
+        raw = decode_pcm(pcm)
+        audio = self.np.frombuffer(raw, dtype='<i2').astype(self.np.float32) / 32768.0
+        if float(self.np.sqrt(self.np.mean(audio ** 2))) < 0.0003:
+            return ''
+        features = self.processor(audio, sampling_rate=16000, return_tensors='pt', return_attention_mask=True)
+        inputs = {'input_features': features.input_features.to(device=self.model.device, dtype=self.model.dtype),
+                  'attention_mask': features.attention_mask.to(self.model.device)}
+        # English-only checkpoint: no detection, translation, cleanup model, or
+        # vocabulary prefill. This keeps the English path short and predictable.
+        with self.torch.inference_mode():
+            output = self.model.generate(**inputs, max_new_tokens=384, do_sample=False,
+                                         return_timestamps=False, return_dict_in_generate=True).sequences
+        if int(output[0, -1]) != self.model.generation_config.eos_token_id:
+            raise RuntimeError('English transcription reached its output limit. Use a shorter recording.')
+        return self.processor.batch_decode(output, skip_special_tokens=True)[0].strip()
+
+
 def emit(value):
     print(json.dumps(value, ensure_ascii=False), flush=True)
 
@@ -104,8 +148,9 @@ def main():
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     os.environ["DO_NOT_TRACK"] = "1"
     model_path = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).parent.parent / "models" / "typhoon-ctx")
-    recognizer = None
-    emit({"protocol": 1, "worker": "medscribe-typhoon-ctx"})
+    english_path = sys.argv[2] if len(sys.argv) > 2 else str(Path(model_path).parent / 'whisper-base-en')
+    recognizers = {}
+    emit({"protocol": 1, "worker": "medscribe-asr", "modes": ['th', 'en']})
     while True:
         line = sys.stdin.buffer.readline(1200000)
         if not line:
@@ -117,13 +162,16 @@ def main():
             operation = request.get("op")
             with contextlib.redirect_stdout(sys.stderr):
                 if operation == "load":
-                    if recognizer is None:
-                        recognizer = Recognizer(model_path)
-                    response = {"ready": True, "gpu": recognizer.gpu, "model": MODEL_ID}
+                    mode = language_mode(request.get('mode', 'th'))
+                    if mode not in recognizers:
+                        recognizers[mode] = Recognizer(model_path) if mode == 'th' else EnglishRecognizer(english_path)
+                    response = {'ready': True, 'gpu': recognizers[mode].gpu,
+                                'model': MODEL_ID if mode == 'th' else ENGLISH_MODEL_ID, 'mode': mode}
                 elif operation == "transcribe":
-                    if recognizer is None:
-                        raise RuntimeError("Load the speech model first.")
-                    response = {"text": recognizer.transcribe(request.get("pcm"), request.get("terms", []))}
+                    mode = language_mode(request.get('mode', 'th'))
+                    if mode not in recognizers:
+                        raise RuntimeError('Load the ' + mode + ' speech model first.')
+                    response = {'text': recognizers[mode].transcribe(request.get('pcm'), request.get('terms', [])), 'mode': mode}
                 elif operation == "quit":
                     break
                 else:

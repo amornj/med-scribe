@@ -31,9 +31,9 @@ Write-Output 'Installing CUDA PyTorch and speech dependencies. This can take sev
 if ($LASTEXITCODE -ne 0) { throw 'CUDA PyTorch installation failed.' }
 & $python -m pip install --disable-pip-version-check --no-cache-dir -r (Join-Path $AppDirectory 'python\requirements.txt')
 if ($LASTEXITCODE -ne 0) { throw 'Speech dependency installation failed.' }
-Write-Output 'Downloading Typhoon ASR Qwen 0.6B CTX from the official repository.'
+Write-Output 'Downloading Typhoon CTX and Whisper base.en from their official repositories.'
 & $python (Join-Path $PSScriptRoot 'download_models.py') $ModelDirectory
-if ($LASTEXITCODE -ne 0) { throw 'Typhoon download or GPU validation failed.' }
+if ($LASTEXITCODE -ne 0) { throw 'Speech model download or GPU validation failed.' }
 $env:OLLAMA_HOST = '127.0.0.1:18465'
 $env:OLLAMA_MODELS = Join-Path $ModelDirectory 'ollama'
 $env:OLLAMA_NO_CLOUD = '1'

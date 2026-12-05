@@ -22,7 +22,7 @@ namespace MedScribe {
             foreach (int height in new[] { 45, 68, 60, 70, 70, 70, 38, 50 }) root.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48)); Controls.Add(root);
             root.Controls.Add(Theme.Label("Your private speech & note workspace", 18, Theme.Ink), 0, 0);
-            var description = Theme.Label("Speech: Typhoon ASR Qwen 0.6B CTX · NVIDIA CUDA\nNotes: MedGemma 2 E4B · private local Ollama service\n" + status, 10, Theme.Muted);
+            var description = Theme.Label("Speech: Typhoon CTX (Thai) · Whisper base.en (English) · NVIDIA CUDA\nNotes: MedGemma 2 E4B · private local Ollama service\n" + status, 10, Theme.Muted);
             description.Dock = DockStyle.Fill; description.AutoSize = false; root.Controls.Add(description, 0, 1);
             var micRow = new FlowLayoutPanel { Dock = DockStyle.Fill };
             micRow.Controls.Add(Theme.Label("Microphone", 10, Theme.Ink));
@@ -31,13 +31,13 @@ namespace MedScribe {
             python = PathRow(root, 3, "Python runtime", settings.PythonPath, "Python executable|python.exe|Executable|*.exe");
             ollama = PathRow(root, 4, "Ollama executable", settings.OllamaPath, "Ollama executable|ollama.exe|Executable|*.exe");
             modelDirectory = PathRow(root, 5, "Local GPU model folder (kept separate from the Windows app)", settings.ModelDirectory, null);
-            hotkey = new CheckBox { Text = "Enable global Right Alt hold-to-record", Checked = settings.HotkeyEnabled, AutoSize = true, ForeColor = Theme.Ink }; root.Controls.Add(hotkey, 0, 6);
+            hotkey = new CheckBox { Text = "Enable global Right Alt (Thai) / Right Ctrl (English) hold-to-record", Checked = settings.HotkeyEnabled, AutoSize = true, ForeColor = Theme.Ink }; root.Controls.Add(hotkey, 0, 6);
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill };
             var setup = Theme.Button("Setup models", true); setup.Click += async delegate { await Setup(setup); };
             var note = Theme.Label("First setup downloads model files. After setup, inference runs locally.", 9, Theme.Muted); note.Margin = new Padding(8, 10, 0, 0);
             actions.Controls.AddRange(new Control[] { setup, note }); root.Controls.Add(actions, 0, 7);
             log = Theme.Editor("Model setup progress"); log.ReadOnly = true; log.Font = new Font("Consolas", 9);
-            log.Text = "V1 runs the two models on this PC's GPU. Weights and the Python runtime are separate from the app.\nOnly preferences and your personal dictionary are remembered automatically.\nEncounter audio and text are not saved automatically.\n\nClose GPU-heavy apps if model loading runs out of memory.";
+            log.Text = "Speech and note models run on this PC's GPU. Weights and the Python runtime are separate from the app.\nOnly preferences and your personal dictionary are remembered automatically.\nEncounter audio and text are not saved automatically.\n\nClose GPU-heavy apps if model loading runs out of memory.";
             root.Controls.Add(log, 0, 8);
             var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 9, 0, 0) };
             var save = Theme.Button("Save & load models", true); save.Click += delegate {

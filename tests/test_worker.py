@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import json
 from pathlib import Path
@@ -25,14 +26,36 @@ class BiasTests(unittest.TestCase):
                 module.bias_prompt(terms)
 
     def test_protocol_recovery_without_model(self):
-        requests = "not json\n" + json.dumps({"op": "unknown"}) + "\n" + json.dumps({"op": "transcribe", "pcm": "AAAA"}) + "\n" + json.dumps({"op": "quit"}) + "\n"
+        requests = '\n'.join(["not json"] + [json.dumps(item) for item in [
+            {"op": "unknown"}, {"op": "transcribe", "pcm": "AAAA"},
+            {"op": "transcribe", "mode": "en", "pcm": "AAAA"},
+            {"op": "load", "mode": "auto"}, {"op": "quit"}]]) + '\n'
         result = subprocess.run([sys.executable, "-B", "-u", str(WORKER), "missing-model"], input=requests, encoding="utf-8", capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0)
         messages = [json.loads(line) for line in result.stdout.splitlines()]
         self.assertEqual(messages[0]["protocol"], 1)
-        self.assertEqual(len(messages), 4)
+        self.assertEqual(messages[0]['modes'], ['th', 'en'])
+        self.assertEqual(len(messages), 6)
         self.assertTrue(all("error" in item for item in messages[1:]))
+        self.assertIn('Load the th', messages[3]['error'])
+        self.assertIn('Load the en', messages[4]['error'])
         self.assertEqual(result.stderr, "")
+
+    def test_pcm_boundaries_and_invalid_requests(self):
+        for length in [1600, 25 * 32000]:
+            raw = bytes(length)
+            self.assertEqual(module.decode_pcm(base64.b64encode(raw).decode()), raw)
+        for value in [None, 'invalid', base64.b64encode(bytes(1598)).decode(),
+                      base64.b64encode(bytes(1601)).decode(), base64.b64encode(bytes(25 * 32000 + 2)).decode()]:
+            with self.subTest(value_length=len(value) if value else 0), self.assertRaises(ValueError):
+                module.decode_pcm(value)
+
+    def test_explicit_language_selection(self):
+        self.assertEqual(module.language_mode('en'), 'en')
+        self.assertEqual(module.language_mode('th'), 'th')
+        for value in [None, '', 'auto', 'EN']:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                module.language_mode(value)
 
 
 if __name__ == "__main__":

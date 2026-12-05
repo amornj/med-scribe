@@ -11,10 +11,17 @@ using System.Threading.Tasks;
 
 namespace MedScribe {
     internal sealed class SpeechService : IDisposable {
+        private sealed class SpeechModelException : InvalidOperationException {
+            internal SpeechModelException(string message) : base(message) { }
+        }
         private Process worker;
         private StreamWriter input;
         private readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
-        internal bool Ready { get; private set; }
+        internal bool ThaiReady { get; private set; }
+        internal bool EnglishReady { get; private set; }
+        internal bool AnyReady { get { return ThaiReady || EnglishReady; } }
+        internal bool ReadyFor(SpeechLanguage language) { return language == SpeechLanguage.English ? EnglishReady : ThaiReady; }
+        internal static string ModelPath(Preferences settings, SpeechLanguage language) { return Path.Combine(settings.ModelDirectory, language == SpeechLanguage.English ? "whisper-base-en" : "typhoon-ctx"); }
         internal string Gpu { get; private set; }
         internal static string Base { get { return AppDomain.CurrentDomain.BaseDirectory; } }
         internal static string Quote(string text) {
@@ -34,53 +41,63 @@ namespace MedScribe {
             string line = await read.ConfigureAwait(false);
             if (line == null) { Dispose(); throw new IOException("The speech worker stopped. Check the runtime and model files in Models & settings."); }
             var data = Store.Json().Deserialize<Dictionary<string, object>>(line);
-            if (data.ContainsKey("error")) throw new InvalidOperationException(Convert.ToString(data["error"]));
+            if (data.ContainsKey("error")) throw new SpeechModelException(Convert.ToString(data["error"]));
             return data;
         }
-        internal async Task Load(Preferences settings, CancellationToken token) {
+        internal async Task Load(Preferences settings, CancellationToken token, SpeechLanguage language = SpeechLanguage.Thai) {
             await gate.WaitAsync(token).ConfigureAwait(false);
             try {
-                if (Ready) return;
-                Dispose();
-                string model = Path.Combine(settings.ModelDirectory, "typhoon-ctx");
+                string code = SpeechLanguages.Code(language);
+                if (ReadyFor(language)) return;
+                string model = ModelPath(settings, language);
                 if (!File.Exists(settings.PythonPath) || !File.Exists(Path.Combine(model, "config.json")))
-                    throw new FileNotFoundException("Speech runtime or Typhoon CTX files are missing. Open Models & settings and run Setup models.");
-                var start = new ProcessStartInfo(settings.PythonPath, "-B -u " + Quote(Path.Combine(Base, "python", "asr_worker.py")) + " " + Quote(model));
-                start.UseShellExecute = false; start.CreateNoWindow = true;
-                start.RedirectStandardInput = true; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
-                start.StandardOutputEncoding = Encoding.UTF8; start.StandardErrorEncoding = Encoding.UTF8;
-                start.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-                start.EnvironmentVariables["HF_HUB_OFFLINE"] = "1";
-                start.EnvironmentVariables["HF_HUB_DISABLE_TELEMETRY"] = "1";
-                worker = new Process { StartInfo = start };
-                worker.ErrorDataReceived += delegate { /* Drain runtime diagnostics; never persist clinical data. */ };
-                worker.Start(); worker.BeginErrorReadLine();
-                input = new StreamWriter(worker.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
-                var process = worker;
-                var hello = await Read(process, 30, token).ConfigureAwait(false);
-                if (!hello.ContainsKey("protocol") || Convert.ToInt32(hello["protocol"]) != 1) throw new IOException("Unexpected speech worker protocol.");
-                await input.WriteLineAsync("{\"op\":\"load\"}").ConfigureAwait(false);
-                var loaded = await Read(process, 240, token).ConfigureAwait(false);
-                Ready = loaded.ContainsKey("ready") && Convert.ToBoolean(loaded["ready"]);
-                if (!Ready) throw new IOException("The speech model could not be loaded.");
+                    throw new FileNotFoundException(SpeechLanguages.Name(language) + " model/runtime is missing. Open Models & settings and run Setup models.");
+                if (worker == null) {
+                    var start = new ProcessStartInfo(settings.PythonPath, "-B -u " + Quote(Path.Combine(Base, "python", "asr_worker.py")) + " " + Quote(ModelPath(settings, SpeechLanguage.Thai)) + " " + Quote(ModelPath(settings, SpeechLanguage.English)));
+                    start.UseShellExecute = false; start.CreateNoWindow = true;
+                    start.RedirectStandardInput = true; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
+                    start.StandardOutputEncoding = Encoding.UTF8; start.StandardErrorEncoding = Encoding.UTF8;
+                    start.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+                    start.EnvironmentVariables["HF_HUB_OFFLINE"] = "1";
+                    start.EnvironmentVariables["HF_HUB_DISABLE_TELEMETRY"] = "1";
+                    worker = new Process { StartInfo = start };
+                    worker.ErrorDataReceived += delegate { /* Drain runtime diagnostics; never persist clinical data. */ };
+                    worker.Start(); worker.BeginErrorReadLine();
+                    input = new StreamWriter(worker.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
+                    var process = worker;
+                    var hello = await Read(process, 30, token).ConfigureAwait(false);
+                    if (!hello.ContainsKey("protocol") || Convert.ToInt32(hello["protocol"]) != 1) throw new IOException("Unexpected speech worker protocol.");
+                }
+                await input.WriteLineAsync(Store.Json().Serialize(new { op = "load", mode = code })).ConfigureAwait(false);
+                var loaded = await Read(worker, 240, token).ConfigureAwait(false);
+                if (!loaded.ContainsKey("ready") || !Convert.ToBoolean(loaded["ready"]) || !loaded.ContainsKey("mode") || Convert.ToString(loaded["mode"]) != code)
+                    throw new IOException("The requested speech model could not be loaded.");
+                if (language == SpeechLanguage.English) EnglishReady = true; else ThaiReady = true;
                 Gpu = Convert.ToString(loaded["gpu"]);
-            } catch { Dispose(); throw; }
+            } catch (FileNotFoundException) { throw; }
+            catch (IOException) { Dispose(); throw; }
+            catch (OperationCanceledException) { Dispose(); throw; }
+            catch (SpeechModelException) { throw; }
+            catch { Dispose(); throw; }
             finally { gate.Release(); }
         }
-        internal async Task<string> Transcribe(byte[] pcm, string[] terms, CancellationToken token) {
+        internal async Task<string> Transcribe(byte[] pcm, string[] terms, CancellationToken token, SpeechLanguage language = SpeechLanguage.Thai) {
             await gate.WaitAsync(token).ConfigureAwait(false);
             try {
-                if (!Ready || worker == null) throw new InvalidOperationException("Load Typhoon CTX in Models & settings first.");
+                string code = SpeechLanguages.Code(language);
+                if (!ReadyFor(language) || worker == null) throw new InvalidOperationException("Load the " + SpeechLanguages.Name(language) + " speech model in Models & settings first.");
                 var process = worker;
-                string request = Store.Json().Serialize(new { op = "transcribe", pcm = Convert.ToBase64String(pcm), terms = terms });
+                string request = Store.Json().Serialize(new { op = "transcribe", mode = code, pcm = Convert.ToBase64String(pcm), terms = terms });
                 await input.WriteLineAsync(request).ConfigureAwait(false);
                 await input.FlushAsync().ConfigureAwait(false);
                 var response = await Read(process, 150, token).ConfigureAwait(false);
+                if (!response.ContainsKey("mode") || Convert.ToString(response["mode"]) != code) throw new IOException("Unexpected transcription language from the speech worker.");
                 return Convert.ToString(response["text"]);
-            } finally { gate.Release(); }
+            } catch (IOException) { Dispose(); throw; }
+            finally { gate.Release(); }
         }
         public void Dispose() {
-            Ready = false;
+            ThaiReady = false; EnglishReady = false;
             var process = worker; worker = null;
             if (process == null) return;
             try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { }

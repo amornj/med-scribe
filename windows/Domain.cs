@@ -6,6 +6,21 @@ using System.Text;
 using System.Web.Script.Serialization;
 
 namespace MedScribe {
+    internal enum SpeechLanguage { Thai, English }
+    internal static class SpeechLanguages {
+        internal static readonly string[] Labels = { "Thai + medical English", "English" };
+        internal static string Code(SpeechLanguage language) {
+            if (language == SpeechLanguage.Thai) return "th";
+            if (language == SpeechLanguage.English) return "en";
+            throw new ArgumentOutOfRangeException("language");
+        }
+        internal static SpeechLanguage Parse(string code) {
+            if (String.IsNullOrEmpty(code) || code == "th") return SpeechLanguage.Thai;
+            if (code == "en") return SpeechLanguage.English;
+            throw new InvalidDataException("Unsupported speech language.");
+        }
+        internal static string Name(SpeechLanguage language) { return Labels[language == SpeechLanguage.English ? 1 : 0]; }
+    }
     public sealed class Preferences {
         public int Microphone { get; set; }
         public bool HotkeyEnabled { get; set; }
@@ -16,8 +31,9 @@ namespace MedScribe {
         public string PythonPath { get; set; }
         public string OllamaPath { get; set; }
         public string ModelDirectory { get; set; }
+        public string SpeechLanguage { get; set; }
         public Preferences() {
-            Microphone = -1; HotkeyEnabled = true; Specialty = "General medicine";
+            Microphone = -1; HotkeyEnabled = true; Specialty = "General medicine"; SpeechLanguage = "th";
             CaptureMode = "Clinical dictation"; NoteFormat = "SOAP"; NoteLanguage = "Thai + medical English";
             string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MedScribe");
             PythonPath = Path.Combine(local, "runtime", "Scripts", "python.exe");
@@ -53,7 +69,8 @@ namespace MedScribe {
         public string NoteSource { get; set; }
         public bool NoteComplete { get; set; }
         public string GeneratedFormat { get; set; }
-        public Encounter() { Version = 1; StartedAt = DateTimeOffset.Now.ToString("o"); NoteNeedsReview = true; }
+        public string SpeechLanguage { get; set; }
+        public Encounter() { Version = 1; StartedAt = DateTimeOffset.Now.ToString("o"); NoteNeedsReview = true; SpeechLanguage = "th"; }
     }
     internal static class Store {
         internal static string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MedScribe");

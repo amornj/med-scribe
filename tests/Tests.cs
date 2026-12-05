@@ -10,12 +10,18 @@ namespace MedScribe {
         private static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); count++; }
         private static void Throws(Action action, string message) { try { action(); } catch (InvalidDataException) { count++; return; } catch (IOException) { count++; return; } throw new Exception(message); }
         private static void Main() {
-            var key = new HoldKey(); var events = new List<bool>(); key.Changed += events.Add;
-            Assert(!key.Handle(true, false), "Paused key must pass through");
-            Assert(key.Handle(true, true), "Capture press"); Assert(key.Handle(true, true), "Suppress key repeat");
-            Assert(key.Handle(false, false), "Release must complete even when disabled during capture");
-            Assert(events.SequenceEqual(new[] { true, false }), "Single press/release pair");
-            Assert(!key.Handle(false, true), "Unowned release passes through");
+            var key = new DictationKeys(); var events = new List<string>();
+            key.Changed += delegate(SpeechLanguage speech, bool down) { events.Add(SpeechLanguages.Code(speech) + ":" + down); };
+            Assert(!key.Handle(0xA5, true, false) && !key.Handle(0xA3, true, false), "Paused or unavailable shortcuts pass through");
+            Assert(!key.Handle(0xA2, true, true), "Left Ctrl is not reserved");
+            Assert(key.Handle(0xA5, true, true) && key.Handle(0xA5, true, true), "Thai capture suppresses repeat");
+            Assert(key.Handle(0xA3, true, true) && key.Handle(0xA3, false, true), "Overlapping English key is consumed without stopping Thai capture");
+            Assert(key.Handle(0xA5, false, false), "Release completes even when disabled during capture");
+            Assert(events.SequenceEqual(new[] { "th:True", "th:False" }), "Thai owner receives exactly one start and stop");
+            events.Clear();
+            key.Handle(0xA3, true, true); key.Handle(0xA5, true, true); key.Handle(0xA3, false, true); key.Handle(0xA5, true, true); key.Handle(0xA5, false, true);
+            Assert(events.SequenceEqual(new[] { "en:True", "en:False" }), "English owner stops once; held second key never starts another recording");
+            Assert(!key.Handle(0xA3, false, true), "Unowned release passes through");
             var personal = Enumerable.Range(0, 80).Select(i => new PersonalTerm { Term = "term" + i, Specialty = "Cardiology" }).ToList();
             personal.Insert(0, new PersonalTerm { Term = "Disabled", Specialty = "All specialties", Enabled = false });
             personal.Insert(0, new PersonalTerm { Term = "Not selected", Specialty = "Surgery" });
@@ -33,10 +39,13 @@ namespace MedScribe {
             Throws(delegate { Notes.UserPrompt(new string('ก', 28001), "SOAP", Notes.Languages[0], Notes.Modes[0]); }, "Do not truncate long source");
             Throws(delegate { Notes.UserPrompt(" ", "SOAP", Notes.Languages[0], Notes.Modes[0]); }, "Reject empty source");
             Throws(delegate { Notes.Headings("bogus"); }, "Reject unsupported format");
-            var encounter = new Encounter { Transcript = source, Note = "S: ปวดอก", Format = "SOAP", NoteNeedsReview = true, NoteOutdated = true, NoteSource = source, NoteComplete = false, GeneratedFormat = "SOAP" };
+            var encounter = new Encounter { Transcript = source, Note = "S: ปวดอก", Format = "SOAP", NoteNeedsReview = true, NoteOutdated = true, NoteSource = source, NoteComplete = false, GeneratedFormat = "SOAP", SpeechLanguage = "en" };
             var restored = Store.Json().Deserialize<Encounter>(Store.Json().Serialize(encounter));
             Assert(restored.Transcript == source && restored.NoteNeedsReview && restored.NoteOutdated, "Thai encounter roundtrip retains review state");
             Assert(!restored.NoteComplete && restored.GeneratedFormat == "SOAP", "Incomplete note cannot become complete on reopen");
+            Assert(SpeechLanguages.Parse(restored.SpeechLanguage) == SpeechLanguage.English, "English capture selection survives encounter roundtrip");
+            Assert(SpeechLanguages.Parse(Store.Json().Deserialize<Encounter>("{\"Version\":1}").SpeechLanguage) == SpeechLanguage.Thai, "Old encounters default to Thai capture");
+            Throws(delegate { SpeechLanguages.Parse("auto"); }, "Reject unknown capture language instead of silently routing it");
             byte[] pcm = new byte[32000 * 61]; int offset = 0, chunks = 0;
             while (offset < pcm.Length) { int length = MainForm.ChunkLength(pcm, offset); Assert(length > 0 && length <= 25 * 32000 && length % 2 == 0, "Bounded contiguous PCM chunks"); offset += length; chunks++; }
             Assert(offset == pcm.Length && chunks == 3, "All samples covered once");
